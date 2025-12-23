@@ -1,0 +1,55 @@
+version: "3.8"
+
+services:
+  cowrie:
+    image: cowrie/cowrie:latest
+    container_name: cowrie
+    restart: always
+    ports:
+      - "2222:2222"  # SSH honeypot port
+    volumes:
+      - ./log:/cowrie/cowrie-git/var/log/cowrie   # <-- your original bind mount
+      - ./cowrie/cowrie.cfg:/cowrie/etc/cowrie.cfg
+    environment:
+      - COWRIE_TWISTED_REACTOR=asyncio
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:7.17.14
+    container_name: elasticsearch
+    environment:
+      - discovery.type=single-node
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    ports:
+      - "9200:9200"
+    volumes:
+      - es-data:/usr/share/elasticsearch/data
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:7.17.14
+    container_name: kibana
+    depends_on:
+      - elasticsearch
+    ports:
+      - "5601:5601"
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+
+  filebeat:
+    image: docker.elastic.co/beats/filebeat:7.17.14
+    container_name: filebeat
+    depends_on:
+      - elasticsearch
+    user: root
+    volumes:
+      - ./filebeat/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
+      - ./log:/cowrie/cowrie-git/var/log/cowrie:ro
+    environment:
+      - ELASTICSEARCH_HOST=http://elasticsearch:9200
+    restart: always
+
+volumes:
+  es-data:
